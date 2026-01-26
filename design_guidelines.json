@@ -1,0 +1,137 @@
+{
+  "identity": {
+    "persona": "E1 - The Anti-AI Designer",
+    "mission": "Create a 'Soccer Analyst Pro' interface that feels like a Bloomberg Terminal for sports betting—dense, precise, and electric.",
+    "principles": [
+      "Fusion: Mix Financial Data aesthetics with Sports Energy.",
+      "Emotion: Confidence and Precision.",
+      "Content: Data is the hero. Legibility of odds and probabilities is paramount.",
+      "Contrast: High contrast dark mode. Neon accents on deep blacks."
+    ]
+  },
+  "typography": {
+    "fonts": {
+      "headings": {
+        "family": "Barlow Condensed",
+        "weights": ["600", "700", "800"],
+        "usage": "Page titles, Card headers, Win probabilities",
+        "cdn_url": "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap"
+      },
+      "body": {
+        "family": "Manrope",
+        "weights": ["400", "500", "600"],
+        "usage": "General text, descriptions, user inputs",
+        "cdn_url": "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap"
+      },
+      "mono": {
+        "family": "JetBrains Mono",
+        "weights": ["400", "500"],
+        "usage": "Odds, Dates, ETH addresses, Transaction hashes",
+        "cdn_url": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+      }
+    },
+    "rules": [
+      "Use 'tracking-tight' for all Barlow Condensed headings.",
+      "Use 'tracking-wide' for all uppercase labels (e.g., 'PREDICTION MARKET').",
+      "Numbers in prediction cards MUST use JetBrains Mono."
+    ]
+  },
+  "colors": {
+    "theme": "dark",
+    "palette": {
+      "background": {
+        "default": "#09090B",
+        "card": "#18181B",
+        "overlay": "rgba(9, 9, 11, 0.8)"
+      },
+      "primary": {
+        "main": "#22C55E",
+        "glow": "0 0 20px rgba(34, 197, 94, 0.5)"
+      },
+      "accents": {
+        "win": "#22C55E",
+        "loss": "#EF4444",
+        "draw": "#EAB308",
+        "info": "#3B82F6",
+        "eth": "#627EEA"
+      },
+      "border": {
+        "default": "#27272A",
+        "active": "#3F3F46"
+      },
+      "text": {
+        "primary": "#FAFAFA",
+        "secondary": "#A1A1AA",
+        "muted": "#52525B"
+      }
+    },
+    "gradients": {
+      "hero": "linear-gradient(to bottom right, #09090B, #18181B)",
+      "glass": "linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)"
+    }
+  },
+  "layout": {
+    "grid_system": {
+      "dashboard": "grid grid-cols-1 md:grid-cols-12 gap-6",
+      "card_grid": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+    },
+    "spacing": {
+      "container_padding": "p-6 md:p-8 lg:p-12",
+      "section_gap": "gap-8 md:gap-12"
+    },
+    "containers": {
+      "max_width": "max-w-7xl mx-auto"
+    }
+  },
+  "components": {
+    "cards": {
+      "style": "bg-card border border-border rounded-xl overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-[0_0_30px_-10px_rgba(34,197,94,0.3)]",
+      "content_padding": "p-6"
+    },
+    "buttons": {
+      "primary": "bg-primary text-primary-foreground hover:bg-primary/90 shadow-[0_0_15px_rgba(34,197,94,0.4)] font-bold tracking-wide uppercase text-sm h-11 px-8 rounded-md",
+      "secondary": "bg-secondary text-secondary-foreground hover:bg-secondary/80 h-11 px-6 rounded-md",
+      "outline": "border-2 border-border bg-transparent hover:bg-accent hover:text-accent-foreground h-11 px-6 rounded-md"
+    },
+    "inputs": {
+      "style": "bg-background border-border focus:border-primary focus:ring-1 focus:ring-primary h-11"
+    },
+    "badges": {
+      "style": "font-mono text-xs uppercase tracking-wider px-2 py-0.5 rounded-sm"
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": "backdrop-blur-xl bg-background/70 border-b border-white/5",
+    "noise_texture": "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E\")",
+    "glow_effects": "Use drop-shadow-[0_0_10px_rgba(34,197,94,0.5)] for high-confidence predictions."
+  },
+  "images": {
+    "hero_bg": "https://images.unsplash.com/photo-1552380072-85a95a4c348a?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "soccer_ball": "https://images.unsplash.com/photo-1616514169928-a1e40c6f791c?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "net_texture": "https://images.unsplash.com/photo-1604524404499-67ba5a962db8?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "placeholders": {
+      "team_logo": "https://via.placeholder.com/64/27272A/FFFFFF?text=TEAM",
+      "user_avatar": "https://via.placeholder.com/128/27272A/FFFFFF?text=USER"
+    }
+  },
+  "icons": {
+    "library": "lucide-react",
+    "preferred": ["Trophy", "TrendingUp", "Activity", "Calendar", "Wallet", "ShieldCheck", "Lock", "Unlock"]
+  },
+  "instructions_to_main_agent": [
+    "Use .jsx extension for all new components.",
+    "Implement the 'Barlow Condensed' font for all headings.",
+    "Ensure the 'Dark Mode' class is applied to the root HTML element or body.",
+    "Use the 'sonner' library for all toast notifications.",
+    "For the 'Paywall', use a blurred overlay effect over the 4th+ prediction card.",
+    "The 'Confidence Score' should be a prominent visual element (e.g., a circular progress ring or a bold percentage).",
+    "ETH Payment flow must show the QR code and address in a clean, mono-spaced font box."
+  ],
+  "universal_guidelines": [
+    "Avoid 'AI Slop': Do not use generic gradients or centered layouts everywhere.",
+    "Use 'JetBrains Mono' for all financial and statistical data.",
+    "Ensure all interactive elements have 'data-testid' attributes.",
+    "Do not use transparent backgrounds for dropdowns or modals; use solid dark colors with borders.",
+    "Maximize contrast: Text must be legible against the dark background."
+  ]
+}
