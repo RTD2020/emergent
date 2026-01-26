@@ -1,34 +1,168 @@
-.App-logo {
-    height: 40vmin;
+/* Soccer Analyst Pro - Custom Styles */
+
+/* Hero section background */
+.hero-bg {
+    background: linear-gradient(to bottom right, #09090B, #18181B);
+    position: relative;
+}
+
+.hero-bg::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.03'/%3E%3C/svg%3E");
     pointer-events: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
+/* Market badge colors */
+.badge-over-1-5 {
+    background-color: rgba(34, 197, 94, 0.15);
+    color: #22C55E;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.badge-fhg {
+    background-color: rgba(59, 130, 246, 0.15);
+    color: #3B82F6;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.badge-win {
+    background-color: rgba(234, 179, 8, 0.15);
+    color: #EAB308;
+    border: 1px solid rgba(234, 179, 8, 0.3);
+}
+
+.badge-double-chance {
+    background-color: rgba(168, 85, 247, 0.15);
+    color: #A855F7;
+    border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+/* Confidence score styling */
+.confidence-high {
+    color: #22C55E;
+    text-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
+}
+
+.confidence-medium {
+    color: #EAB308;
+    text-shadow: 0 0 10px rgba(234, 179, 8, 0.5);
+}
+
+.confidence-low {
+    color: #EF4444;
+    text-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+}
+
+/* ETH styling */
+.eth-address {
+    font-family: 'JetBrains Mono', monospace;
+    background: linear-gradient(135deg, rgba(98, 126, 234, 0.1), rgba(98, 126, 234, 0.05));
+    border: 1px solid rgba(98, 126, 234, 0.3);
+    padding: 1rem;
+    border-radius: 0.5rem;
+    word-break: break-all;
+}
+
+/* Stat card */
+.stat-card {
+    background: #18181B;
+    border: 1px solid #27272A;
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+}
+
+/* Navigation active state */
+.nav-link-active {
+    color: #22C55E;
+    position: relative;
+}
+
+.nav-link-active::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #22C55E;
+    box-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
+}
+
+/* Form input focus */
+input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: #22C55E;
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+}
+
+/* Button variants */
+.btn-glow {
+    box-shadow: 0 0 15px rgba(34, 197, 94, 0.4);
+    transition: box-shadow 0.3s ease;
+}
+
+.btn-glow:hover {
+    box-shadow: 0 0 25px rgba(34, 197, 94, 0.6);
+}
+
+/* Loading skeleton */
+.skeleton {
+    background: linear-gradient(
+        90deg,
+        #18181B 0%,
+        #27272A 50%,
+        #18181B 100%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-loading 1.5s ease-in-out infinite;
+}
+
+@keyframes skeleton-loading {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
     }
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+/* Table styling */
+.data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
-.App-link {
-    color: #61dafb;
+.data-table th {
+    background: #18181B;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    color: #A1A1AA;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid #27272A;
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
+.data-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #27272A;
+}
+
+.data-table tr:hover td {
+    background: rgba(34, 197, 94, 0.05);
+}
+
+/* Responsive fixes */
+@media (max-width: 640px) {
+    .prediction-card {
+        padding: 1rem;
     }
-    to {
-        transform: rotate(360deg);
+    
+    .confidence-score {
+        font-size: 2rem;
     }
 }
