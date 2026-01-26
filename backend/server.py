@@ -627,7 +627,7 @@ async def get_match_h2h(match_id: int):
 
 @api_router.post("/predictions", response_model=PredictionResponse)
 async def generate_predictions(data: PredictionRequest, request: Request):
-    """Generate predictions for selected markets and date"""
+    """Generate predictions for selected markets and date using real data"""
     user = await get_current_user(request)
     is_subscribed = False
     if user:
@@ -638,8 +638,8 @@ async def generate_predictions(data: PredictionRequest, request: Request):
         raise HTTPException(status_code=503, detail="Football API not configured")
     
     try:
-        async with httpx.AsyncClient() as http_client:
-            # Fetch all matches (API date filter unreliable)
+        async with httpx.AsyncClient(timeout=30.0) as http_client:
+            # Fetch all matches
             response = await http_client.get(
                 f"https://api.football-data.org/v4/matches",
                 headers={"X-Auth-Token": FOOTBALL_API_KEY}
@@ -653,51 +653,304 @@ async def generate_predictions(data: PredictionRequest, request: Request):
                 m for m in fixtures_data.get("matches", [])
                 if m.get("utcDate", "")[:10] == data.date
             ]
+            
+            matches = fixtures_data.get("matches", [])
+            if not matches:
+                return PredictionResponse(
+                    predictions=[],
+                    total_available=0,
+                    is_premium=not is_subscribed,
+                    subscription_active=is_subscribed
+                )
+            
+            # Collect unique competition IDs to fetch standings
+            competition_ids = set(m.get("competition", {}).get("id") for m in matches if m.get("competition", {}).get("id"))
+            
+            # Fetch standings for all competitions in parallel
+            standings_cache = {}
+            for comp_id in competition_ids:
+                try:
+                    standings = await get_standings(http_client, comp_id)
+                    standings_cache[comp_id] = standings
+                except:
+                    pass
+            
+            # Generate predictions for each match and market
+            all_predictions = []
+            
+            for match in matches:
+                if match.get("status") not in ["SCHEDULED", "TIMED"]:
+                    continue
+                
+                home_team_data = match.get("homeTeam", {})
+                away_team_data = match.get("awayTeam", {})
+                home_team = home_team_data.get("name", "Unknown")
+                away_team = away_team_data.get("name", "Unknown")
+                home_team_id = home_team_data.get("id")
+                away_team_id = away_team_data.get("id")
+                competition_data = match.get("competition", {})
+                competition = competition_data.get("name", "Unknown League")
+                competition_id = competition_data.get("id")
+                match_id = str(match.get("id", uuid.uuid4().hex[:8]))
+                match_date = match.get("utcDate", data.date)
+                
+                # Get standings data for this competition
+                standings = standings_cache.get(competition_id, {})
+                home_standing = get_team_standing(standings, home_team_id) if standings else {}
+                away_standing = get_team_standing(standings, away_team_id) if standings else {}
+                
+                # Try to get head-to-head data
+                h2h_data = {}
+                try:
+                    h2h_data = await get_head2head(http_client, int(match_id))
+                except:
+                    pass
+                
+                # Calculate prediction scores for each market type
+                for market in data.markets:
+                    prediction = calculate_prediction_enhanced(
+                        match=match,
+                        market_type=market,
+                        home_team=home_team,
+                        away_team=away_team,
+                        competition=competition,
+                        match_id=match_id,
+                        match_date=match_date,
+                        home_standing=home_standing,
+                        away_standing=away_standing,
+                        h2h_data=h2h_data
+                    )
+                    if prediction:
+                        all_predictions.append(prediction)
+    
     except Exception as e:
-        logger.error(f"Failed to fetch fixtures: {e}")
-        raise HTTPException(status_code=503, detail="Failed to fetch fixtures")
-    
-    matches = fixtures_data.get("matches", [])
-    if not matches:
-        return PredictionResponse(
-            predictions=[],
-            total_available=0,
-            is_premium=not is_subscribed,
-            subscription_active=is_subscribed
-        )
-    
-    # Generate predictions for each match and market
-    all_predictions = []
-    
-    for match in matches:
-        if match.get("status") not in ["SCHEDULED", "TIMED"]:
-            continue
-        
-        home_team = match.get("homeTeam", {}).get("name", "Unknown")
-        away_team = match.get("awayTeam", {}).get("name", "Unknown")
-        competition = match.get("competition", {}).get("name", "Unknown League")
-        match_id = str(match.get("id", uuid.uuid4().hex[:8]))
-        match_date = match.get("utcDate", data.date)
-        
-        # Calculate prediction scores for each market type
-        for market in data.markets:
-            prediction = calculate_prediction(
-                match=match,
-                market_type=market,
-                home_team=home_team,
-                away_team=away_team,
-                competition=competition,
-                match_id=match_id,
-                match_date=match_date
-            )
-            if prediction:
-                all_predictions.append(prediction)
+        logger.error(f"Failed to generate predictions: {e}")
+        raise HTTPException(status_code=503, detail="Failed to generate predictions")
     
     # Sort by confidence descending and limit
     all_predictions.sort(key=lambda x: x.confidence, reverse=True)
     all_predictions = all_predictions[:data.num_predictions]
     
     total_available = len(all_predictions)
+    
+    # If not subscribed, only return first 3
+    if not is_subscribed and len(all_predictions) > 3:
+        visible_predictions = all_predictions[:3]
+    else:
+        visible_predictions = all_predictions
+    
+    return PredictionResponse(
+        predictions=visible_predictions,
+        total_available=total_available,
+        is_premium=not is_subscribed and total_available > 3,
+        subscription_active=is_subscribed
+    )
+
+def calculate_prediction_enhanced(
+    match: dict, 
+    market_type: str, 
+    home_team: str, 
+    away_team: str, 
+    competition: str, 
+    match_id: str, 
+    match_date: str,
+    home_standing: dict,
+    away_standing: dict,
+    h2h_data: dict
+) -> Optional[PredictionItem]:
+    """Calculate prediction confidence using real standings and H2H data"""
+    
+    # Extract standings stats
+    home_pos = home_standing.get("position", 10)
+    away_pos = away_standing.get("position", 10)
+    home_played = home_standing.get("played", 0)
+    away_played = away_standing.get("played", 0)
+    home_gf = home_standing.get("goals_for", 0)
+    home_ga = home_standing.get("goals_against", 0)
+    away_gf = away_standing.get("goals_for", 0)
+    away_ga = away_standing.get("goals_against", 0)
+    home_won = home_standing.get("won", 0)
+    home_draw = home_standing.get("draw", 0)
+    home_lost = home_standing.get("lost", 0)
+    away_won = away_standing.get("won", 0)
+    away_draw = away_standing.get("draw", 0)
+    away_lost = away_standing.get("lost", 0)
+    
+    # Calculate averages
+    home_avg_gf = round(home_gf / max(home_played, 1), 2)
+    home_avg_ga = round(home_ga / max(home_played, 1), 2)
+    away_avg_gf = round(away_gf / max(away_played, 1), 2)
+    away_avg_ga = round(away_ga / max(away_played, 1), 2)
+    
+    # Expected goals per match
+    expected_goals = home_avg_gf + away_avg_gf
+    
+    # Extract H2H data
+    h2h_matches = h2h_data.get("aggregates", {})
+    h2h_home_wins = h2h_matches.get("homeTeam", {}).get("wins", 0)
+    h2h_away_wins = h2h_matches.get("awayTeam", {}).get("wins", 0)
+    h2h_draws = h2h_matches.get("homeTeam", {}).get("draws", 0)
+    h2h_total = h2h_home_wins + h2h_away_wins + h2h_draws
+    
+    # Form strings
+    home_form = f"{home_won}W-{home_draw}D-{home_lost}L"
+    away_form = f"{away_won}W-{away_draw}D-{away_lost}L"
+    h2h_record = f"{h2h_home_wins}-{h2h_draws}-{h2h_away_wins}" if h2h_total > 0 else "N/A"
+    
+    if market_type == "over_1_5":
+        # Base confidence from expected goals
+        if expected_goals >= 3.0:
+            base_conf = 78
+        elif expected_goals >= 2.5:
+            base_conf = 72
+        elif expected_goals >= 2.0:
+            base_conf = 65
+        else:
+            base_conf = 55
+        
+        # Adjust based on defensive records
+        if home_avg_ga >= 1.5 and away_avg_ga >= 1.5:
+            base_conf += 5
+        if home_avg_gf >= 1.5 and away_avg_gf >= 1.5:
+            base_conf += 5
+        
+        # Position factor - lower teams tend to be less tight
+        if home_pos > 12 or away_pos > 12:
+            base_conf += 3
+        
+        confidence = min(90, max(50, base_conf))
+        pick = "Over 1.5 Goals"
+        reasoning = f"Combined avg goals: {expected_goals:.1f} per match. {home_team} scores {home_avg_gf}/game, {away_team} scores {away_avg_gf}/game."
+        key_stats = {
+            "combined_avg_goals": f"{expected_goals:.2f}",
+            "home_avg_scored": f"{home_avg_gf}",
+            "away_avg_scored": f"{away_avg_gf}",
+            "home_position": f"#{home_pos}" if home_pos else "N/A",
+            "away_position": f"#{away_pos}" if away_pos else "N/A"
+        }
+        safer_alt = "Over 0.5 Goals" if confidence < 65 else None
+        
+    elif market_type == "fhg":
+        # First half goals - estimate ~40-45% of goals in first half
+        fh_expected = expected_goals * 0.43
+        if fh_expected >= 1.2:
+            base_conf = 72
+        elif fh_expected >= 0.9:
+            base_conf = 65
+        elif fh_expected >= 0.7:
+            base_conf = 58
+        else:
+            base_conf = 50
+        
+        # High-scoring teams tend to start fast
+        if home_avg_gf >= 2.0 or away_avg_gf >= 2.0:
+            base_conf += 5
+        
+        confidence = min(85, max(45, base_conf))
+        pick = "Over 0.5 First Half Goals"
+        reasoning = f"Expected FH goals: {fh_expected:.1f}. High-scoring matchup with {expected_goals:.1f} total expected."
+        key_stats = {
+            "expected_fh_goals": f"{fh_expected:.2f}",
+            "total_expected": f"{expected_goals:.2f}",
+            "home_avg_scored": f"{home_avg_gf}",
+            "away_avg_scored": f"{away_avg_gf}"
+        }
+        safer_alt = "Over 0.5 Match Goals" if confidence < 60 else None
+        
+    elif market_type == "win":
+        # Match result - use position and form
+        home_strength = (20 - home_pos) * 2 + home_won * 3 - home_lost * 2
+        away_strength = (20 - away_pos) * 2 + away_won * 3 - away_lost * 2
+        
+        # Home advantage factor (~10% boost)
+        home_strength += 8
+        
+        # H2H factor
+        if h2h_total > 0:
+            if h2h_home_wins > h2h_away_wins:
+                home_strength += 5
+            elif h2h_away_wins > h2h_home_wins:
+                away_strength += 5
+        
+        strength_diff = home_strength - away_strength
+        
+        if strength_diff > 15:
+            confidence = min(78, 55 + strength_diff)
+            pick = f"{home_team} Win"
+            reasoning = f"{home_team} (#{home_pos}) are clear favorites at home. Form: {home_form}. H2H: {h2h_record}."
+        elif strength_diff < -10:
+            confidence = min(72, 50 + abs(strength_diff))
+            pick = f"{away_team} Win"
+            reasoning = f"{away_team} (#{away_pos}) favored despite being away. Form: {away_form}. H2H: {h2h_record}."
+        else:
+            # Close match - predict based on small advantage or draw
+            if abs(strength_diff) < 5:
+                confidence = 45 + min(home_draw + away_draw, 10)
+                pick = "Draw"
+                reasoning = f"Evenly matched - {home_team} (#{home_pos}) vs {away_team} (#{away_pos}). Both have {home_draw + away_draw} combined draws."
+            elif strength_diff > 0:
+                confidence = 50 + strength_diff * 2
+                pick = f"{home_team} Win"
+                reasoning = f"{home_team} have slight edge at home (#{home_pos}). Form: {home_form}."
+            else:
+                confidence = 48 + abs(strength_diff) * 2
+                pick = f"{away_team} Win"
+                reasoning = f"{away_team} (#{away_pos}) can take points on the road. Form: {away_form}."
+        
+        confidence = min(80, max(35, confidence))
+        key_stats = {
+            "home_form": home_form,
+            "away_form": away_form,
+            "home_position": f"#{home_pos}" if home_pos else "N/A",
+            "away_position": f"#{away_pos}" if away_pos else "N/A",
+            "h2h_record": h2h_record
+        }
+        safer_alt = f"{home_team} or Draw" if confidence < 55 and "Win" in pick else None
+        
+    elif market_type == "double_chance":
+        # Double chance - safer bet
+        home_unbeaten_pct = round((home_won + home_draw) / max(home_played, 1) * 100)
+        away_unbeaten_pct = round((away_won + away_draw) / max(away_played, 1) * 100)
+        
+        home_strength = (20 - home_pos) * 2 + home_won * 2 + home_draw
+        away_strength = (20 - away_pos) * 2 + away_won * 2 + away_draw
+        
+        # Home advantage
+        home_strength += 10
+        
+        if home_strength >= away_strength:
+            confidence = min(88, 65 + home_unbeaten_pct // 5)
+            pick = f"{home_team} or Draw"
+            reasoning = f"{home_team} (#{home_pos}) unbeaten rate: {home_unbeaten_pct}%. Strong at home with form {home_form}."
+        else:
+            confidence = min(85, 60 + away_unbeaten_pct // 5)
+            pick = f"{away_team} or Draw"
+            reasoning = f"{away_team} (#{away_pos}) unbeaten rate: {away_unbeaten_pct}%. Can avoid defeat with form {away_form}."
+        
+        key_stats = {
+            "home_unbeaten_rate": f"{home_unbeaten_pct}%",
+            "away_unbeaten_rate": f"{away_unbeaten_pct}%",
+            "home_form": home_form,
+            "away_form": away_form,
+            "home_position": f"#{home_pos}" if home_pos else "N/A"
+        }
+        safer_alt = None
+    else:
+        return None
+    
+    return PredictionItem(
+        match_id=match_id,
+        home_team=home_team,
+        away_team=away_team,
+        competition=competition,
+        match_date=match_date,
+        market_type=market_type,
+        pick=pick,
+        confidence=confidence,
+        reasoning=reasoning,
+        key_stats=key_stats,
+        safer_alternative=safer_alt
+    )
     
     # If not subscribed, only return first 3
     if not is_subscribed and len(all_predictions) > 3:
