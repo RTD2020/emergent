@@ -1,24 +1,20 @@
-import { useState, useEffect } from "react";
-import { format, addDays } from "date-fns";
+import { useState } from "react";
+import { format } from "date-fns";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
 import PredictionCard from "@/components/PredictionCard";
 import PaywallOverlay from "@/components/PaywallOverlay";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { 
-  CalendarIcon, 
   Loader2, 
-  TrendingUp, 
-  Target, 
   Trophy,
   Activity,
-  AlertCircle
+  AlertCircle,
+  Calendar
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -31,8 +27,7 @@ const MARKET_OPTIONS = [
 ];
 
 const LandingPage = () => {
-  const { user, isAuthenticated, isSubscribed, token, getAuthHeaders } = useAuth();
-  const [date, setDate] = useState(new Date());
+  const { user, isAuthenticated, getAuthHeaders } = useAuth();
   const [selectedMarkets, setSelectedMarkets] = useState(["over_1_5", "win"]);
   const [numPredictions, setNumPredictions] = useState("10");
   const [predictions, setPredictions] = useState([]);
@@ -40,6 +35,11 @@ const LandingPage = () => {
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [isPremium, setIsPremium] = useState(false);
+
+  // Check if user is admin or subscribed
+  const isAdmin = user?.role === "admin";
+  const isSubscribed = user?.is_subscribed || false;
+  const hasFullAccess = isAdmin || isSubscribed;
 
   const handleMarketToggle = (marketId) => {
     setSelectedMarkets(prev => {
@@ -59,6 +59,9 @@ const LandingPage = () => {
     setLoading(true);
     setHasSearched(true);
     
+    // Use today's date (server date)
+    const today = format(new Date(), "yyyy-MM-dd");
+    
     try {
       const response = await fetch(`${BACKEND_URL}/api/predictions`, {
         method: "POST",
@@ -68,15 +71,15 @@ const LandingPage = () => {
         },
         credentials: "include",
         body: JSON.stringify({
-          date: format(date, "yyyy-MM-dd"),
+          date: today,
           markets: selectedMarkets,
           num_predictions: parseInt(numPredictions)
         })
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || "Failed to generate predictions");
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.detail || "Failed to generate predictions");
       }
 
       const data = await response.json();
@@ -85,7 +88,7 @@ const LandingPage = () => {
       setIsPremium(data.is_premium);
       
       if (data.predictions.length === 0) {
-        toast.info("No fixtures found for the selected date");
+        toast.info("No fixtures found for today");
       } else {
         toast.success(`Generated ${data.predictions.length} predictions`);
       }
@@ -119,34 +122,16 @@ const LandingPage = () => {
             className="bg-card border border-border rounded-xl p-6 max-w-4xl mx-auto"
             data-testid="prediction-controls"
           >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Date Picker */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Today's Date Display */}
               <div>
                 <Label className="text-xs uppercase tracking-wider text-muted-foreground mb-2 block">
-                  Match Date
+                  Today's Matches
                 </Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className="w-full justify-start text-left font-mono h-11 bg-background border-border"
-                      data-testid="date-picker-trigger"
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {format(date, "PPP")}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={date}
-                      onSelect={(newDate) => newDate && setDate(newDate)}
-                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                      initialFocus
-                      data-testid="date-calendar"
-                    />
-                  </PopoverContent>
-                </Popover>
+                <div className="h-11 px-4 flex items-center gap-2 bg-background border border-border rounded-md font-mono text-foreground">
+                  <Calendar className="h-4 w-4 text-primary" />
+                  {format(new Date(), "EEEE, MMMM d, yyyy")}
+                </div>
               </div>
 
               {/* Number of Predictions */}
@@ -169,28 +154,6 @@ const LandingPage = () => {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-
-              {/* Analyze Button */}
-              <div className="flex items-end">
-                <Button 
-                  onClick={handleAnalyze}
-                  disabled={loading || selectedMarkets.length === 0}
-                  className="w-full h-11 btn-glow font-bold uppercase tracking-wider"
-                  data-testid="analyze-button"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Analyzing...
-                    </>
-                  ) : (
-                    <>
-                      <Activity className="mr-2 h-4 w-4" />
-                      Analyze
-                    </>
-                  )}
-                </Button>
               </div>
             </div>
 
@@ -227,6 +190,38 @@ const LandingPage = () => {
                 ))}
               </div>
             </div>
+
+            {/* Analyze Button */}
+            <div className="mt-6">
+              <Button 
+                onClick={handleAnalyze}
+                disabled={loading || selectedMarkets.length === 0}
+                className="w-full h-12 btn-glow font-bold uppercase tracking-wider text-base"
+                data-testid="analyze-button"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                    Analyzing Today's Matches...
+                  </>
+                ) : (
+                  <>
+                    <Activity className="mr-2 h-5 w-5" />
+                    Analyze Today's Matches
+                  </>
+                )}
+              </Button>
+            </div>
+
+            {/* Admin/Subscription Badge */}
+            {hasFullAccess && (
+              <div className="mt-4 text-center">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 text-primary text-sm font-medium">
+                  <Trophy className="w-4 h-4" />
+                  {isAdmin ? "Admin Access - All Predictions Unlocked" : "Premium Member - Full Access"}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -240,7 +235,7 @@ const LandingPage = () => {
             </div>
             <h3 className="font-heading text-2xl font-bold mb-2">Ready to Analyze</h3>
             <p className="text-muted-foreground max-w-md mx-auto">
-              Select your preferred date and markets, then click "Analyze" to generate expert predictions.
+              Select your preferred markets and click "Analyze Today's Matches" to generate expert predictions.
             </p>
           </div>
         ) : loading ? (
@@ -256,7 +251,7 @@ const LandingPage = () => {
             </div>
             <h3 className="font-heading text-2xl font-bold mb-2">No Fixtures Found</h3>
             <p className="text-muted-foreground max-w-md mx-auto">
-              No matches scheduled for {format(date, "MMMM d, yyyy")}. Try selecting a different date.
+              No matches scheduled for today. Check back later for upcoming fixtures.
             </p>
           </div>
         ) : (
@@ -268,10 +263,10 @@ const LandingPage = () => {
                   <span className="text-primary">{predictions.length}</span> Predictions
                 </h2>
                 <p className="text-muted-foreground text-sm">
-                  Sorted by confidence • {format(date, "MMMM d, yyyy")}
+                  Sorted by confidence • {format(new Date(), "MMMM d, yyyy")}
                 </p>
               </div>
-              {isPremium && (
+              {isPremium && !hasFullAccess && (
                 <div className="text-sm text-amber-500 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4" />
                   {totalAvailable - 3} more predictions available
@@ -291,8 +286,8 @@ const LandingPage = () => {
               ))}
             </div>
 
-            {/* Paywall */}
-            {isPremium && <PaywallOverlay totalPredictions={totalAvailable} />}
+            {/* Paywall - Only show if not admin and not subscribed */}
+            {isPremium && !hasFullAccess && <PaywallOverlay totalPredictions={totalAvailable} />}
           </>
         )}
       </div>
