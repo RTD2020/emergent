@@ -699,29 +699,29 @@ async def generate_predictions(data: PredictionRequest, request: Request):
                 home_standing = get_team_standing(standings, home_team_id) if standings else {}
                 away_standing = get_team_standing(standings, away_team_id) if standings else {}
                 
-                # Try to get head-to-head data
+                # Skip H2H API call to avoid rate limits - use empty dict
+                # H2H can be enabled when API quota allows
                 h2h_data = {}
-                try:
-                    h2h_data = await get_head2head(http_client, int(match_id))
-                except:
-                    pass
                 
                 # Calculate prediction scores for each market type
                 for market in data.markets:
-                    prediction = calculate_prediction_enhanced(
-                        match=match,
-                        market_type=market,
-                        home_team=home_team,
-                        away_team=away_team,
-                        competition=competition,
-                        match_id=match_id,
-                        match_date=match_date,
-                        home_standing=home_standing,
-                        away_standing=away_standing,
-                        h2h_data=h2h_data
-                    )
-                    if prediction:
-                        all_predictions.append(prediction)
+                    try:
+                        prediction = calculate_prediction_enhanced(
+                            match=match,
+                            market_type=market,
+                            home_team=home_team,
+                            away_team=away_team,
+                            competition=competition,
+                            match_id=match_id,
+                            match_date=match_date,
+                            home_standing=home_standing,
+                            away_standing=away_standing,
+                            h2h_data=h2h_data
+                        )
+                        if prediction:
+                            all_predictions.append(prediction)
+                    except Exception as pred_err:
+                        logger.warning(f"Prediction error for {match_id}/{market}: {pred_err}")
     
     except Exception as e:
         logger.error(f"Failed to generate predictions: {e}")
