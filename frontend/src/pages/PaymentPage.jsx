@@ -66,12 +66,12 @@ const PaymentPage = () => {
         credentials: "include"
       });
 
-      const data = await response.json();
-      
       if (!response.ok) {
-        throw new Error(data.detail || "Failed to create invoice");
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.detail || "Failed to create invoice");
       }
 
+      const data = await response.json();
       setInvoice(data);
       toast.success("Invoice created successfully");
     } catch (error) {
