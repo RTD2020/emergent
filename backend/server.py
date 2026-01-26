@@ -738,8 +738,10 @@ async def generate_predictions(data: PredictionRequest, request: Request):
     
     total_available = len(all_predictions)
     
-    # If not subscribed, only return first 3
-    if not is_subscribed and len(all_predictions) > 3:
+    # Admin and subscribed users get all predictions, others get only 3
+    if has_full_access:
+        visible_predictions = all_predictions
+    elif len(all_predictions) > 3:
         visible_predictions = all_predictions[:3]
     else:
         visible_predictions = all_predictions
@@ -747,8 +749,8 @@ async def generate_predictions(data: PredictionRequest, request: Request):
     return PredictionResponse(
         predictions=visible_predictions,
         total_available=total_available,
-        is_premium=not is_subscribed and total_available > 3,
-        subscription_active=is_subscribed
+        is_premium=not has_full_access and total_available > 3,
+        subscription_active=has_full_access
     )
 
 def calculate_prediction_enhanced(
