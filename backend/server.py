@@ -630,8 +630,13 @@ async def generate_predictions(data: PredictionRequest, request: Request):
     """Generate predictions for selected markets and date using real data"""
     user = await get_current_user(request)
     is_subscribed = False
+    is_admin = False
     if user:
         is_subscribed = await check_subscription(user["user_id"])
+        is_admin = user.get("role") == "admin"
+    
+    # Admin or subscribed users have full access
+    has_full_access = is_admin or is_subscribed
     
     # Fetch fixtures
     if not FOOTBALL_API_KEY:
@@ -659,8 +664,8 @@ async def generate_predictions(data: PredictionRequest, request: Request):
                 return PredictionResponse(
                     predictions=[],
                     total_available=0,
-                    is_premium=not is_subscribed,
-                    subscription_active=is_subscribed
+                    is_premium=not has_full_access,
+                    subscription_active=has_full_access
                 )
             
             # Collect unique competition IDs to fetch standings
