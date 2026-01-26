@@ -401,6 +401,142 @@ async def logout(request: Request, response: Response):
     response.delete_cookie(key="session_token", path="/")
     return {"message": "Logged out successfully"}
 
+# ==================== FOOTBALL DATA SERVICE ====================
+
+# Cache for API data to reduce calls
+_cache = {
+    "standings": {},  # competition_id -> {data, timestamp}
+    "teams": {},      # team_id -> {data, timestamp}
+    "h2h": {}         # match_id -> {data, timestamp}
+}
+CACHE_TTL = 3600  # 1 hour cache
+
+async def fetch_api(http_client: httpx.AsyncClient, endpoint: str, params: dict = None) -> dict:
+    """Generic API fetch helper"""
+    try:
+        response = await http_client.get(
+            f"https://api.football-data.org/v4{endpoint}",
+            params=params,
+            headers={"X-Auth-Token": FOOTBALL_API_KEY},
+            timeout=10.0
+        )
+        if response.status_code == 200:
+            return response.json()
+        logger.warning(f"API {endpoint} returned {response.status_code}")
+        return {}
+    except Exception as e:
+        logger.error(f"API error {endpoint}: {e}")
+        return {}
+
+async def get_standings(http_client: httpx.AsyncClient, competition_id: int) -> dict:
+    """Get league standings with caching"""
+    cache_key = str(competition_id)
+    now = datetime.now(timezone.utc).timestamp()
+    
+    if cache_key in _cache["standings"]:
+        cached = _cache["standings"][cache_key]
+        if now - cached["timestamp"] < CACHE_TTL:
+            return cached["data"]
+    
+    data = await fetch_api(http_client, f"/competitions/{competition_id}/standings")
+    if data:
+        _cache["standings"][cache_key] = {"data": data, "timestamp": now}
+    return data
+
+async def get_team_matches(http_client: httpx.AsyncClient, team_id: int, limit: int = 10) -> dict:
+    """Get recent matches for a team"""
+    return await fetch_api(
+        http_client, 
+        f"/teams/{team_id}/matches",
+        {"status": "FINISHED", "limit": limit}
+    )
+
+async def get_head2head(http_client: httpx.AsyncClient, match_id: int) -> dict:
+    """Get head-to-head data for a match"""
+    cache_key = str(match_id)
+    now = datetime.now(timezone.utc).timestamp()
+    
+    if cache_key in _cache["h2h"]:
+        cached = _cache["h2h"][cache_key]
+        if now - cached["timestamp"] < CACHE_TTL:
+            return cached["data"]
+    
+    data = await fetch_api(http_client, f"/matches/{match_id}/head2head", {"limit": 10})
+    if data:
+        _cache["h2h"][cache_key] = {"data": data, "timestamp": now}
+    return data
+
+async def get_competition_scorers(http_client: httpx.AsyncClient, competition_id: int) -> dict:
+    """Get top scorers for a competition"""
+    return await fetch_api(http_client, f"/competitions/{competition_id}/scorers", {"limit": 20})
+
+def calculate_team_form(matches: list, team_id: int) -> dict:
+    """Calculate form from recent matches"""
+    wins, draws, losses = 0, 0, 0
+    goals_for, goals_against = 0, 0
+    clean_sheets = 0
+    
+    for match in matches[:5]:  # Last 5 matches
+        score = match.get("score", {}).get("fullTime", {})
+        home_goals = score.get("home", 0) or 0
+        away_goals = score.get("away", 0) or 0
+        
+        is_home = match.get("homeTeam", {}).get("id") == team_id
+        
+        if is_home:
+            goals_for += home_goals
+            goals_against += away_goals
+            if home_goals > away_goals:
+                wins += 1
+            elif home_goals < away_goals:
+                losses += 1
+            else:
+                draws += 1
+            if away_goals == 0:
+                clean_sheets += 1
+        else:
+            goals_for += away_goals
+            goals_against += home_goals
+            if away_goals > home_goals:
+                wins += 1
+            elif away_goals < home_goals:
+                losses += 1
+            else:
+                draws += 1
+            if home_goals == 0:
+                clean_sheets += 1
+    
+    total = wins + draws + losses
+    return {
+        "form_string": f"{wins}W-{draws}D-{losses}L",
+        "points": wins * 3 + draws,
+        "goals_for": goals_for,
+        "goals_against": goals_against,
+        "avg_goals_for": round(goals_for / max(total, 1), 2),
+        "avg_goals_against": round(goals_against / max(total, 1), 2),
+        "clean_sheets": clean_sheets,
+        "matches_played": total
+    }
+
+def get_team_standing(standings_data: dict, team_id: int) -> dict:
+    """Extract team position from standings"""
+    for standing in standings_data.get("standings", []):
+        if standing.get("type") == "TOTAL":
+            for entry in standing.get("table", []):
+                if entry.get("team", {}).get("id") == team_id:
+                    return {
+                        "position": entry.get("position", 0),
+                        "played": entry.get("playedGames", 0),
+                        "won": entry.get("won", 0),
+                        "draw": entry.get("draw", 0),
+                        "lost": entry.get("lost", 0),
+                        "goals_for": entry.get("goalsFor", 0),
+                        "goals_against": entry.get("goalsAgainst", 0),
+                        "goal_diff": entry.get("goalDifference", 0),
+                        "points": entry.get("points", 0)
+                    }
+    return {}
+
 # ==================== FIXTURES & PREDICTIONS ====================
 
 @api_router.get("/fixtures")
@@ -432,6 +568,62 @@ async def get_fixtures(date: str):
     except httpx.RequestError as e:
         logger.error(f"Request error: {e}")
         raise HTTPException(status_code=503, detail="Failed to connect to football API")
+
+@api_router.get("/competitions")
+async def get_competitions():
+    """Get all available competitions"""
+    if not FOOTBALL_API_KEY:
+        raise HTTPException(status_code=503, detail="Football API not configured")
+    
+    try:
+        async with httpx.AsyncClient() as http_client:
+            data = await fetch_api(http_client, "/competitions")
+            return data
+    except Exception as e:
+        logger.error(f"Failed to fetch competitions: {e}")
+        raise HTTPException(status_code=503, detail="Failed to fetch competitions")
+
+@api_router.get("/standings/{competition_id}")
+async def get_competition_standings(competition_id: int):
+    """Get standings for a competition"""
+    if not FOOTBALL_API_KEY:
+        raise HTTPException(status_code=503, detail="Football API not configured")
+    
+    try:
+        async with httpx.AsyncClient() as http_client:
+            data = await get_standings(http_client, competition_id)
+            return data
+    except Exception as e:
+        logger.error(f"Failed to fetch standings: {e}")
+        raise HTTPException(status_code=503, detail="Failed to fetch standings")
+
+@api_router.get("/teams/{team_id}/matches")
+async def get_team_recent_matches(team_id: int, limit: int = 10):
+    """Get recent matches for a team"""
+    if not FOOTBALL_API_KEY:
+        raise HTTPException(status_code=503, detail="Football API not configured")
+    
+    try:
+        async with httpx.AsyncClient() as http_client:
+            data = await get_team_matches(http_client, team_id, limit)
+            return data
+    except Exception as e:
+        logger.error(f"Failed to fetch team matches: {e}")
+        raise HTTPException(status_code=503, detail="Failed to fetch team matches")
+
+@api_router.get("/matches/{match_id}/h2h")
+async def get_match_h2h(match_id: int):
+    """Get head-to-head data for a match"""
+    if not FOOTBALL_API_KEY:
+        raise HTTPException(status_code=503, detail="Football API not configured")
+    
+    try:
+        async with httpx.AsyncClient() as http_client:
+            data = await get_head2head(http_client, match_id)
+            return data
+    except Exception as e:
+        logger.error(f"Failed to fetch h2h: {e}")
+        raise HTTPException(status_code=503, detail="Failed to fetch head-to-head")
 
 @api_router.post("/predictions", response_model=PredictionResponse)
 async def generate_predictions(data: PredictionRequest, request: Request):
