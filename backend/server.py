@@ -411,9 +411,9 @@ async def get_fixtures(date: str):
     
     try:
         async with httpx.AsyncClient() as http_client:
+            # Fetch all matches (API date filter seems unreliable)
             response = await http_client.get(
                 f"https://api.football-data.org/v4/matches",
-                params={"dateFrom": date, "dateTo": date},
                 headers={"X-Auth-Token": FOOTBALL_API_KEY}
             )
             if response.status_code != 200:
@@ -421,6 +421,13 @@ async def get_fixtures(date: str):
                 raise HTTPException(status_code=503, detail="Failed to fetch fixtures")
             
             data = response.json()
+            # Filter matches by date locally
+            filtered_matches = [
+                m for m in data.get("matches", [])
+                if m.get("utcDate", "")[:10] == date
+            ]
+            data["matches"] = filtered_matches
+            data["resultSet"]["count"] = len(filtered_matches)
             return data
     except httpx.RequestError as e:
         logger.error(f"Request error: {e}")
@@ -440,15 +447,20 @@ async def generate_predictions(data: PredictionRequest, request: Request):
     
     try:
         async with httpx.AsyncClient() as http_client:
+            # Fetch all matches (API date filter unreliable)
             response = await http_client.get(
                 f"https://api.football-data.org/v4/matches",
-                params={"dateFrom": data.date, "dateTo": data.date},
                 headers={"X-Auth-Token": FOOTBALL_API_KEY}
             )
             if response.status_code != 200:
                 raise HTTPException(status_code=503, detail="Failed to fetch fixtures")
             
             fixtures_data = response.json()
+            # Filter by date locally
+            fixtures_data["matches"] = [
+                m for m in fixtures_data.get("matches", [])
+                if m.get("utcDate", "")[:10] == data.date
+            ]
     except Exception as e:
         logger.error(f"Failed to fetch fixtures: {e}")
         raise HTTPException(status_code=503, detail="Failed to fetch fixtures")
