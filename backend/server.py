@@ -942,6 +942,71 @@ def calculate_prediction_enhanced(
             "home_position": f"#{home_pos}" if home_pos else "N/A"
         }
         safer_alt = None
+        
+    elif market_type == "btts":
+        # Both Teams To Score - based on scoring and conceding rates
+        home_scores_pct = round(home_avg_gf / max(home_avg_gf + 0.1, 0.5) * 100)  # Likelihood home scores
+        away_scores_pct = round(away_avg_gf / max(away_avg_gf + 0.1, 0.5) * 100)  # Likelihood away scores
+        
+        # Calculate BTTS probability based on:
+        # 1. Both teams' scoring averages
+        # 2. Both teams' defensive weakness (goals conceded)
+        home_scoring_ability = home_avg_gf
+        away_scoring_ability = away_avg_gf
+        home_defensive_weakness = home_avg_ga  # Higher = leakier defense
+        away_defensive_weakness = away_avg_ga
+        
+        # BTTS likely if both teams score regularly AND face leaky defenses
+        btts_score = (
+            (home_scoring_ability * 15) +  # Home can score
+            (away_scoring_ability * 15) +  # Away can score
+            (home_defensive_weakness * 10) +  # Home concedes (away can score)
+            (away_defensive_weakness * 10)    # Away concedes (home can score)
+        )
+        
+        # Normalize to confidence
+        if btts_score >= 80:
+            base_conf = 78
+        elif btts_score >= 60:
+            base_conf = 70
+        elif btts_score >= 45:
+            base_conf = 62
+        elif btts_score >= 30:
+            base_conf = 55
+        else:
+            base_conf = 48
+        
+        # Adjust for high-scoring teams
+        if home_avg_gf >= 1.5 and away_avg_gf >= 1.5:
+            base_conf += 5
+        
+        # Adjust for leaky defenses
+        if home_avg_ga >= 1.2 and away_avg_ga >= 1.2:
+            base_conf += 5
+        
+        # Check if both teams are scoring consistently
+        both_score_regularly = home_avg_gf >= 1.0 and away_avg_gf >= 1.0
+        
+        if both_score_regularly and base_conf >= 55:
+            confidence = min(85, base_conf)
+            pick = "Yes - Both Teams to Score"
+            reasoning = f"Both teams score regularly: {home_team} {home_avg_gf}/game, {away_team} {away_avg_gf}/game. Defenses concede {home_avg_ga} and {away_avg_ga} per game."
+        else:
+            confidence = min(75, 100 - base_conf + 30)
+            pick = "No - BTTS Unlikely"
+            reasoning = f"Scoring concerns: {home_team} {home_avg_gf}/game, {away_team} {away_avg_gf}/game. One or both teams may struggle to find the net."
+        
+        # Calculate BTTS percentage estimate
+        btts_pct = round(min(80, max(30, btts_score)))
+        
+        key_stats = {
+            "home_avg_scored": f"{home_avg_gf}",
+            "away_avg_scored": f"{away_avg_gf}",
+            "home_avg_conceded": f"{home_avg_ga}",
+            "away_avg_conceded": f"{away_avg_ga}",
+            "btts_probability": f"{btts_pct}%"
+        }
+        safer_alt = "Over 1.5 Goals" if confidence < 60 and "Yes" in pick else None
     else:
         return None
     
