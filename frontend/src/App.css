@@ -39,6 +39,12 @@
     border: 1px solid rgba(168, 85, 247, 0.3);
 }
 
+.badge-btts {
+    background-color: rgba(236, 72, 153, 0.15);
+    color: #EC4899;
+    border: 1px solid rgba(236, 72, 153, 0.3);
+}
+
 /* Confidence score styling */
 .confidence-high {
     color: #22C55E;

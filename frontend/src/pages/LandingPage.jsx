@@ -23,7 +23,8 @@ const MARKET_OPTIONS = [
   { id: "over_1_5", label: "Over 1.5 Goals", description: "Match total exceeds 1.5 goals" },
   { id: "fhg", label: "First Half Goals", description: "Goals in the first 45 minutes" },
   { id: "win", label: "Match Result", description: "Home Win / Draw / Away Win" },
-  { id: "double_chance", label: "Double Chance", description: "Two outcomes covered" }
+  { id: "double_chance", label: "Double Chance", description: "Two outcomes covered" },
+  { id: "btts", label: "BTTS", description: "Both teams to score" }
 ];
 
 const LandingPage = () => {

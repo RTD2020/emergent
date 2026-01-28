@@ -12,6 +12,8 @@ const getMarketBadgeClass = (marketType) => {
       return "badge-win";
     case "double_chance":
       return "badge-double-chance";
+    case "btts":
+      return "badge-btts";
     default:
       return "";
   }
@@ -27,6 +29,8 @@ const getMarketLabel = (marketType) => {
       return "Match Result";
     case "double_chance":
       return "Double Chance";
+    case "btts":
+      return "BTTS";
     default:
       return marketType;
   }
